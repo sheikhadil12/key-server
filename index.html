@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A15 - ADVANCED PANEL</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <style>
+        :root { --main-color: #00ff88; --bg-dark: #080808; --card-bg: #111111; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: #fff; margin: 0; padding: 20px; }
+        
+        .header h1 { 
+            text-align: center; font-size: 3.5rem; margin: 10px 0; color: var(--main-color);
+            text-shadow: 0 0 20px var(--main-color); letter-spacing: 10px; font-weight: 900;
+        }
+
+        .container { max-width: 1200px; margin: auto; }
+
+        /* Form Styling */
+        .form-card { 
+            background: var(--card-bg); padding: 30px; border-radius: 20px; 
+            border: 1px solid #222; margin-bottom: 30px;
+        }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+        .input-group { display: flex; flex-direction: column; }
+        label { font-size: 0.7rem; color: #666; margin-bottom: 5px; text-transform: uppercase; font-weight: bold; }
+        input { background: #1a1a1a; border: 1px solid #333; color: white; padding: 12px; border-radius: 10px; outline: none; transition: 0.3s; }
+        input:focus { border-color: var(--main-color); box-shadow: 0 0 10px rgba(0, 255, 136, 0.2); }
+        input[type="datetime-local"]::-webkit-calendar-picker-indicator { filter: invert(1); }
+
+        .btn-create { 
+            background: var(--main-color); color: #000; border: none; padding: 15px; 
+            border-radius: 12px; font-weight: 800; cursor: pointer; width: 100%; margin-top: 25px;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.4); transition: 0.3s;
+        }
+
+        /* Table Styling */
+        .table-container { background: var(--card-bg); border-radius: 20px; overflow: hidden; border: 1px solid #222; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #181818; color: var(--main-color); padding: 18px; text-align: left; font-size: 0.75rem; letter-spacing: 1px; }
+        td { padding: 15px; border-top: 1px solid #1a1a1a; font-size: 0.85rem; vertical-align: middle; }
+
+        /* HWID Management Section */
+        .hwid-box { 
+            display: flex; align-items: center; gap: 8px; background: #000; 
+            padding: 6px 10px; border-radius: 10px; border: 1px solid #222; max-width: 320px;
+        }
+        .hwid-text { font-family: monospace; color: #888; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
+        
+        /* Buttons inside table */
+        .btn-sm { padding: 5px 10px; border-radius: 6px; border: none; font-size: 0.7rem; font-weight: 800; cursor: pointer; transition: 0.2s; }
+        .btn-reset { background: #ffcc00; color: #000; }
+        .btn-prot-on { background: rgba(0, 255, 136, 0.1); color: var(--main-color); border: 1px solid var(--main-color); }
+        .btn-prot-off { background: rgba(255, 255, 255, 0.05); color: #666; border: 1px solid #333; }
+        
+        /* Actions */
+        .status-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: bold; }
+        .active { background: rgba(0, 255, 136, 0.1); color: var(--main-color); }
+        .banned { background: rgba(255, 68, 68, 0.1); color: #ff4444; }
+
+        .action-btn { padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; margin-left: 5px; }
+        .ban-btn { background: #ff4444; color: white; }
+        .del-btn { background: #333; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>A15</h1>
+</div>
+
+<div class="container">
+    <!-- Creation Form -->
+    <div class="form-card">
+        <div class="form-grid">
+            <div class="input-group">
+                <label>Username</label>
+                <input type="text" id="username" placeholder="User Name">
+            </div>
+            <div class="input-group">
+                <label>Password</label>
+                <input type="text" id="password" placeholder="Pass 123">
+            </div>
+            <div class="input-group">
+                <label>Expiry Date & Time</label>
+                <input type="datetime-local" id="expiryPicker">
+            </div>
+        </div>
+        <button class="btn-create" onclick="createUser()">CREATE ACCESS KEY</button>
+    </div>
+
+    <!-- User List -->
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>USER INFO</th>
+                    <th>EXPIRY</th>
+                    <th>PROTECTION</th>
+                    <th>HWID & RESET</th>
+                    <th>STATUS</th>
+                    <th>ACTIONS</th>
+                </tr>
+            </thead>
+            <tbody id="userTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyA8KooAJDF1Fzbvzo_ggG-jfO3DrinzdL0",
+        authDomain: "keyauth-6b8bd.firebaseapp.com",
+        databaseURL: "https://keyauth-6b8bd-default-rtdb.firebaseio.com",
+        projectId: "keyauth-6b8bd",
+        storageBucket: "keyauth-6b8bd.firebasestorage.app",
+        messagingSenderId: "413728458928",
+        appId: "1:413728458928:web:abdc32612cceb8c206d375"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    function createUser() {
+        const user = document.getElementById('username').value.trim();
+        const pass = document.getElementById('password').value.trim();
+        const expiryVal = document.getElementById('expiryPicker').value;
+
+        if (!user || !pass || !expiryVal) return alert("Fill all details!");
+
+        const expiryDate = new Date(expiryVal).getTime();
+
+        db.ref('users/' + user).set({
+            username: user, password: pass, expiry: expiryDate,
+            hwid: "", isHwidLocked: true, status: "active"
+        }).then(() => { alert("User Created!"); });
+    }
+
+    db.ref('users').on('value', (snapshot) => {
+        const table = document.getElementById('userTable');
+        table.innerHTML = "";
+        snapshot.forEach((child) => {
+            const data = child.val();
+            const dateStr = new Date(data.expiry).toLocaleString();
+            
+            // Protection Button Logic
+            const protBtn = data.isHwidLocked ? 
+                `<button class="btn-sm btn-prot-on" onclick="updateProt('${data.username}', false)">🛡️ LOCKED</button>` :
+                `<button class="btn-sm btn-prot-off" onclick="updateProt('${data.username}', true)">🔓 UNLOCKED</button>`;
+
+            // HWID Logic
+            let hwidDisp = data.hwid ? data.hwid : "NO DEVICE LOGGED";
+
+            table.innerHTML += `
+                <tr>
+                    <td><b>${data.username}</b><br><small style="color:#555">PW: ${data.password}</small></td>
+                    <td style="font-size:0.75rem; color:#888">${dateStr}</td>
+                    <td>${protBtn}</td>
+                    <td>
+                        <div class="hwid-box">
+                            <span class="hwid-text" title="${hwidDisp}">${hwidDisp}</span>
+                            ${data.hwid ? `<button class="btn-sm btn-reset" onclick="resetHWID('${data.username}')">RESET</button>` : ''}
+                        </div>
+                    </td>
+                    <td><span class="status-badge ${data.status == 'active' ? 'active' : 'banned'}">${data.status.toUpperCase()}</span></td>
+                    <td>
+                        <button class="action-btn ban-btn" onclick="toggleBan('${data.username}', '${data.status}')">🚫</button>
+                        <button class="action-btn del-btn" onclick="deleteUser('${data.username}')">🗑️</button>
+                    </td>
+                </tr>
+            `;
+        });
+    });
+
+    function resetHWID(u) { db.ref('users/'+u).update({hwid:""}); }
+    function updateProt(u, val) { db.ref('users/'+u).update({isHwidLocked: val}); }
+    function toggleBan(u, s) { db.ref('users/'+u).update({status: s=='active'?'banned':'active'}); }
+    function deleteUser(u) { if(confirm("Delete?")) db.ref('users/'+u).remove(); }
+</script>
+
+</body>
+</html>
