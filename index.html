@@ -63,6 +63,11 @@
         .action-btn { padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; margin-left: 5px; }
         .ban-btn { background: #ff4444; color: white; }
         .del-btn { background: #333; color: white; }
+
+        /* Custom Edit Styles */
+        .edit-btn { background: transparent; border: none; cursor: pointer; font-size: 1rem; margin-left: 8px; transition: 0.2s; }
+        .edit-btn:hover { transform: scale(1.1); }
+        .edit-input { background: #1a1a1a; border: 1px solid var(--main-color); color: white; padding: 6px; border-radius: 6px; font-size: 0.75rem; outline: none; }
     </style>
 </head>
 <body>
@@ -72,7 +77,6 @@
 </div>
 
 <div class="container">
-    <!-- Creation Form -->
     <div class="form-card">
         <div class="form-grid">
             <div class="input-group">
@@ -91,7 +95,6 @@
         <button class="btn-create" onclick="createUser()">CREATE ACCESS KEY</button>
     </div>
 
-    <!-- User List -->
     <div class="table-container">
         <table>
             <thead>
@@ -120,8 +123,13 @@
         appId: "1:413728458928:web:abdc32612cceb8c206d375"
     };
 
-    firebase.initializeApp(firebaseConfig);
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
     const db = firebase.database();
+    
+    // Store snapshot globally to easily re-render when cancelling an edit
+    let globalSnapshot = null;
 
     function createUser() {
         const user = document.getElementById('username').value.trim();
@@ -134,17 +142,35 @@
 
         db.ref('users/' + user).set({
             username: user, password: pass, expiry: expiryDate,
-            hwid: "", isHwidLocked: true, status: "active"
-        }).then(() => { alert("User Created!"); });
+            hwid: "", isHwidLocked: true, status: "active",
+            lastLogin: "" // Initialize last login as empty
+        }).then(() => { 
+            alert("User Created!"); 
+            document.getElementById('username').value = "";
+            document.getElementById('password').value = "";
+            document.getElementById('expiryPicker').value = "";
+        });
     }
 
+    // Listen for realtime updates
     db.ref('users').on('value', (snapshot) => {
+        globalSnapshot = snapshot;
+        renderTable();
+    });
+
+    function renderTable() {
+        if (!globalSnapshot) return;
+        
         const table = document.getElementById('userTable');
         table.innerHTML = "";
-        snapshot.forEach((child) => {
+        
+        globalSnapshot.forEach((child) => {
             const data = child.val();
             const dateStr = new Date(data.expiry).toLocaleString();
             
+            // Last Login Format
+            const lastLoginStr = data.lastLogin ? new Date(data.lastLogin).toLocaleString() : "Never";
+
             // Protection Button Logic
             const protBtn = data.isHwidLocked ? 
                 `<button class="btn-sm btn-prot-on" onclick="updateProt('${data.username}', false)">🛡️ LOCKED</button>` :
@@ -155,8 +181,15 @@
 
             table.innerHTML += `
                 <tr>
-                    <td><b>${data.username}</b><br><small style="color:#555">PW: ${data.password}</small></td>
-                    <td style="font-size:0.75rem; color:#888">${dateStr}</td>
+                    <td>
+                        <b>${data.username}</b><br>
+                        <small style="color:#555">PW: ${data.password}</small><br>
+                        <small style="color:var(--main-color)">Last Login: ${lastLoginStr}</small>
+                    </td>
+                    <td id="exp_cell_${data.username}">
+                        <span style="font-size:0.75rem; color:#888">${dateStr}</span>
+                        <button class="edit-btn" onclick="showEditExp('${data.username}', ${data.expiry})">✏️</button>
+                    </td>
                     <td>${protBtn}</td>
                     <td>
                         <div class="hwid-box">
@@ -172,12 +205,35 @@
                 </tr>
             `;
         });
-    });
+    }
 
-    function resetHWID(u) { db.ref('users/'+u).update({hwid:""}); }
-    function updateProt(u, val) { db.ref('users/'+u).update({isHwidLocked: val}); }
-    function toggleBan(u, s) { db.ref('users/'+u).update({status: s=='active'?'banned':'active'}); }
-    function deleteUser(u) { if(confirm("Delete?")) db.ref('users/'+u).remove(); }
+    // Functions for updating Expiry
+    window.showEditExp = function(u, currentExp) {
+        // Convert timestamp back to datetime-local format
+        const d = new Date(currentExp);
+        const tzoffset = d.getTimezoneOffset() * 60000;
+        const localISOTime = new Date(d - tzoffset).toISOString().slice(0, 16);
+        
+        const cell = document.getElementById('exp_cell_' + u);
+        cell.innerHTML = `
+            <input type="datetime-local" id="new_exp_${u}" class="edit-input" value="${localISOTime}"><br>
+            <button class="btn-sm" style="background:var(--main-color); color:#000; margin-top:6px;" onclick="saveExp('${u}')">SAVE</button>
+            <button class="btn-sm" style="background:#444; color:#fff; margin-top:6px;" onclick="renderTable()">CANCEL</button>
+        `;
+    };
+
+    window.saveExp = function(u) {
+        const newVal = document.getElementById('new_exp_' + u).value;
+        if(newVal) {
+            db.ref('users/' + u).update({ expiry: new Date(newVal).getTime() });
+        }
+    };
+
+    // Existing Functions
+    window.resetHWID = function(u) { db.ref('users/'+u).update({hwid:""}); }
+    window.updateProt = function(u, val) { db.ref('users/'+u).update({isHwidLocked: val}); }
+    window.toggleBan = function(u, s) { db.ref('users/'+u).update({status: s=='active'?'banned':'active'}); }
+    window.deleteUser = function(u) { if(confirm("Are you sure you want to delete this user?")) db.ref('users/'+u).remove(); }
 </script>
 
 </body>
